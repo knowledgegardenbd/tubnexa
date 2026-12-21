@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101522">
+  <meta name="description" content="Tubnexa — Create. Share. Earn.">
+  <title>Tubnexa — Create. Share. Earn.</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn mobile-menu" id="menuBtn" aria-label="Toggle menu">☰</button>
+    <a class="brand" href="#" aria-label="Tubnexa home">Tubnexa<span>.</span></a>
+    <form class="search" id="searchForm">
+      <input id="searchInput" type="search" placeholder="Search videos, creators..." autocomplete="off">
+      <button aria-label="Search">⌕</button>
+    </form>
+    <div class="top-actions">
+      <button class="btn btn-primary" id="openUpload">＋ <span>Upload</span></button>
+      <button class="btn btn-quiet" id="openAuth">Login</button>
+      <button class="avatar" id="openProfile" title="Your profile">T</button>
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <aside class="sidebar" id="sidebar">
+      <nav>
+        <button class="nav-link active" data-page="home">⌂ <span>Home</span></button>
+        <button class="nav-link" data-page="shorts">▣ <span>Short videos</span></button>
+        <button class="nav-link" data-page="subscriptions">▤ <span>Subscriptions</span></button>
+        <div class="nav-separator"></div>
+        <p class="nav-label">YOUR SPACE</p>
+        <button class="nav-link" data-page="profile">◉ <span>Your channel</span></button>
+        <button class="nav-link" data-page="history">◷ <span>History</span></button>
+        <button class="nav-link" data-page="liked">♡ <span>Liked videos</span></button>
+        <div class="nav-separator"></div>
+        <p class="nav-label">CREATOR</p>
+        <button class="nav-link" data-page="studio">▦ <span>Creator Studio</span></button>
+        <button class="nav-link" data-page="earnings">＄ <span>Earnings</span></button>
+      </nav>
+      <div class="sidebar-foot"><b>Tubnexa</b><br>Create. Share. Earn.<br><small>© 2026 Tubnexa</small></div>
+    </aside>
+
+    <main class="main" id="mainContent">
+      <section id="homePage">
+        <section class="hero">
+          <div class="hero-copy">
+            <span class="eyebrow">WELCOME TO TUBNEXA</span>
+            <h1>Create. Share.<br><em>Earn.</em></h1>
+            <p>A global video platform where everyone can create, share and earn.</p>
+            <button class="btn btn-mint" id="heroUpload">＋ Start creating</button>
+          </div>
+          <div class="hero-art"><div class="hero-play">▶</div></div>
+        </section>
+
+        <div class="categories" id="categories">
+          <button class="chip active" data-category="All">All</button>
+          <button class="chip" data-category="Education">Education</button>
+          <button class="chip" data-category="Music">Music</button>
+          <button class="chip" data-category="Technology">Technology</button>
+          <button class="chip" data-category="Gaming">Gaming</button>
+          <button class="chip" data-category="Entertainment">Entertainment</button>
+          <button class="chip" data-category="Islamic">Islamic</button>
+        </div>
+
+        <div class="section-head">
+          <div><h2>Explore videos</h2><p>Discover content from creators.</p></div>
+          <button class="text-btn" id="clearSearch">Clear filters ↗</button>
+        </div>
+        <div class="video-grid" id="videoGrid"></div>
+        <div class="empty-state hidden" id="emptyState">No videos found. Try another search or upload a video.</div>
+      </section>
+
+      <section id="profilePage" class="page hidden">
+        <div class="profile-cover"></div>
+        <div class="profile-header">
+          <div class="profile-avatar" id="profileAvatar">T</div>
+          <div class="profile-meta">
+            <h2 id="profileName">Tubnexa Creator</h2>
+            <p id="profileHandle">@tubnexacreator · <span id="subscriberCount">0</span> subscribers</p>
+            <p id="profileBio">Welcome to my Tubnexa channel. Create. Share. Earn.</p>
+          </div>
+          <button class="btn btn-primary" id="editProfile">Edit profile</button>
+        </div>
+        <h2 class="page-title">Your videos</h2>
+        <div class="video-grid" id="profileGrid"></div>
+      </section>
+
+      <section id="genericPage" class="page hidden">
+        <h2 class="page-title" id="genericTitle">Your space</h2>
+        <p class="muted" id="genericDescription">Your content will appear here.</p>
+        <div class="video-grid" id="genericGrid"></div>
+        <div class="empty-state hidden" id="genericEmpty"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="mobile-nav">
+    <button data-page="home">⌂<small>Home</small></button>
+    <button data-page="shorts">▣<small>Shorts</small></button>
+    <button id="mobileUpload">＋<small>Upload</small></button>
+    <button data-page="subscriptions">▤<small>Subs</small></button>
+    <button data-page="profile">◉<small>You</small></button>
+  </nav>
+
+  <!-- Upload dialog -->
+  <dialog id="uploadDialog" class="dialog">
+    <form id="uploadForm" class="dialog-card">
+      <button type="button" class="dialog-close" data-close="uploadDialog">×</button>
+      <span class="eyebrow">SHARE YOUR CREATIVITY</span>
+      <h2>Upload a video</h2>
+      <label>Video title<input id="uploadTitle" maxlength="100" required placeholder="Give your video a title"></label>
+      <label>Description<textarea id="uploadDescription" rows="3" maxlength="500" placeholder="Tell viewers about your video"></textarea></label>
+      <label>Category<select id="uploadCategory"><option>Education</option><option>Music</option><option>Technology</option><option>Gaming</option><option>Entertainment</option><option>Islamic</option></select></label>
+      <label>Choose video<input id="uploadFile" type="file" accept="video/*" required></label>
+      <p class="notice">Demo upload: the video is kept in this browser session only. It is not uploaded to an online server.</p>
+      <button class="btn btn-primary full" type="submit">Add video to my page</button>
+      <p id="uploadMessage" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <!-- Auth dialog -->
+  <dialog id="authDialog" class="dialog">
+    <form id="authForm" class="dialog-card">
+      <button type="button" class="dialog-close" data-close="authDialog">×</button>
+      <span class="eyebrow">YOUR TUBNEXA ACCOUNT</span>
+      <h2 id="authHeading">Welcome back</h2>
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth="login">Login</button>
+        <button type="button" class="auth-tab" data-auth="signup">Create account</button>
+      </div>
+      <label id="nameLabel" class="hidden">Your name<input id="authName" maxlength="40" placeholder="Your display name"></label>
+      <label>Email address<input id="authEmail" type="email" required placeholder="name@example.com"></label>
+      <label>Password<input id="authPassword" type="password" minlength="6" required placeholder="At least 6 characters"></label>
+      <p class="notice">Demo only: this does not create a secure online account. Do not use a real password here.</p>
+      <button class="btn btn-primary full" type="submit" id="authSubmit">Login</button>
+      <p id="authMessage" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <!-- Player dialog -->
+  <dialog id="playerDialog" class="dialog player-dialog">
+    <div class="player-card">
+      <button type="button" class="dialog-close" data-close="playerDialog">×</button>
+      <video id="playerVideo" controls playsinline></video>
+      <div class="player-details">
+        <h2 id="playerTitle">Video title</h2>
+        <p id="playerCreator" class="muted">Creator</p>
+        <div class="player-actions">
+          <button class="action-btn" id="playerLike">♡ <span>Like</span> <b id="playerLikeCount">0</b></button>
+          <button class="action-btn" id="playerShare">↗ Share</button>
+          <button class="action-btn" id="playerSubscribe">＋ Subscribe</button>
+        </div>
+        <p id="playerDescription" class="description"></p>
+        <h3>Comments</h3>
+        <form id="commentForm" class="comment-form">
+          <input id="commentInput" maxlength="300" placeholder="Write a comment..." required>
+          <button class="btn btn-primary">Post</button>
+        </form>
+        <div id="commentList" class="comment-list"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Edit profile dialog -->
+  <dialog id="editDialog" class="dialog">
+    <form id="editForm" class="dialog-card">
+      <button type="button" class="dialog-close" data-close="editDialog">×</button>
+      <h2>Edit your channel</h2>
+      <label>Channel name<input id="editName" maxlength="40" required></label>
+      <label>About your channel<textarea id="editBio" maxlength="240" rows="3"></textarea></label>
+      <button class="btn btn-primary full">Save profile</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="script.js"></script>
+</body>
+</html>
