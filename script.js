@@ -1,381 +1,552 @@
-/* Tubnexa Frontend Demo
-   Note: local browser prototype only. Real accounts, shared data and server uploads
-   require a secure backend and database.
-*/
+/* TUBNEXA - Supabase Connected MVP */
 (() => {
   "use strict";
-  const $ = (id) => document.getElementById(id);
-  const STORAGE_KEY = "tubnexa_demo_v1";
-  const state = {
-    videos: [],
-    liked: [],
-    subscriptions: [],
-    history: [],
-    profile: { name: "Tubnexa Creator", handle: "@tubnexacreator", bio: "Welcome to my Tubnexa channel. Create. Share. Earn." },
-    currentVideoId: null,
-    authMode: "login",
-    currentPage: "home"
+
+  const SUPABASE_URL = "https://fdiycpcfscdexdeisrgx.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nNCRRi78iqvlMdM8i0lAxQ_3_2XFdCX";
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  const $ = id => document.getElementById(id);
+
+  let currentUser = null, authMode = "login", videos = [], currentCategory = "All";
+  let activeVideo = null, likedVideoIds = new Set(), dislikedVideoIds = new Set();
+  let subscribedChannelIds = new Set(), toastTimer = null;
+
+  const showToast = msg => {
+    const el = $("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
   };
-
-  const seedVideos = [
-    {id:"sample-1",title:"Learn Something New Every Day",description:"A sample educational video card. Upload your own video to replace this demo content.",category:"Education",creator:"Tubnexa Creator",duration:"08:24",views:1200,likes:12,comments:[],sample:true,icon:"▶",subscribed:false},
-    {id:"sample-2",title:"Beautiful Moments of Life",description:"A sample music category video.",category:"Music",creator:"Music World",duration:"12:10",views:850,likes:8,comments:[],sample:true,icon:"♫",subscribed:false},
-    {id:"sample-3",title:"Technology of the Future",description:"A sample technology video.",category:"Technology",creator:"Digital World",duration:"15:32",views:2500,likes:31,comments:[],sample:true,icon:"⌘",subscribed:false},
-    {id:"sample-4",title:"Gaming Highlights and Fun",description:"A sample gaming video.",category:"Gaming",creator:"Game Zone",duration:"10:45",views:5000,likes:45,comments:[],sample:true,icon:"🎮",subscribed:false}
-  ];
-
-  function loadState() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (saved && Array.isArray(saved.videos)) {
-        state.videos = saved.videos.filter(v => v && v.id && v.sample);
-        state.liked = Array.isArray(saved.liked) ? saved.liked : [];
-        state.subscriptions = Array.isArray(saved.subscriptions) ? saved.subscriptions : [];
-        if (saved.profile) state.profile = {...state.profile, ...saved.profile};
-      }
-    } catch (e) { console.warn("Could not load Tubnexa demo data", e); }
-    if (!state.videos.length) state.videos = seedVideos.map(v => ({...v}));
-  }
-
-  function saveState() {
-    // Browser storage cannot persist selected video file bytes; uploaded files last for this page session.
-    const safeVideos = state.videos.filter(v => v.sample);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        videos: safeVideos, liked: state.liked,
-        subscriptions: state.subscriptions, profile: state.profile
-      }));
-    } catch (e) { showToast("Storage is full. Your new upload may not be saved after refresh."); }
-  }
-
-  function showToast(message) {
-    const toast = $("toast");
-    toast.textContent = message;
-    toast.classList.add("show");
-    clearTimeout(showToast.timer);
-    showToast.timer = setTimeout(() => toast.classList.remove("show"), 2600);
-  }
-
-  function openDialog(id) { const d = $(id); if (d && !d.open) d.showModal(); }
-  function closeDialog(id) { const d = $(id); if (d && d.open) d.close(); }
-
-  function safeText(value) { return String(value ?? ""); }
-  function initials(name) { return safeText(name).trim().charAt(0).toUpperCase() || "T"; }
-  function escapeHTML(value) {
-    return safeText(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-  }
-
-  function renderVideos(target, list) {
-    target.innerHTML = "";
-    list.forEach(video => {
-      const card = document.createElement("article");
-      card.className = "video-card";
-      const thumb = document.createElement("div");
-      thumb.className = "thumb";
-      if (video.url) {
-        const preview = document.createElement("video");
-        preview.src = video.url;
-        preview.muted = true;
-        preview.preload = "metadata";
-        preview.playsInline = true;
-        thumb.appendChild(preview);
-      } else {
-        const icon = document.createElement("span");
-        icon.className = "thumb-placeholder";
-        icon.textContent = video.icon || "▶";
-        thumb.appendChild(icon);
-      }
-      const duration = document.createElement("span");
-      duration.className = "duration";
-      duration.textContent = video.duration || "Video";
-      thumb.appendChild(duration);
-      thumb.addEventListener("click", () => openPlayer(video.id));
-      const info = document.createElement("div");
-      info.className = "video-info";
-      const avatar = document.createElement("div");
-      avatar.className = "channel-avatar";
-      avatar.textContent = initials(video.creator);
-      const details = document.createElement("div");
-      details.className = "video-details";
-      const title = document.createElement("h3");
-      title.textContent = video.title;
-      const creator = document.createElement("p");
-      creator.textContent = video.creator;
-      const meta = document.createElement("small");
-      meta.textContent = `${Number(video.views || 0).toLocaleString()} views · ${video.category}`;
-      details.append(title, creator, meta);
-      const more = document.createElement("button");
-      more.className = "card-menu";
-      more.type = "button";
-      more.textContent = "⋮";
-      more.setAttribute("aria-label","Video options");
-      more.addEventListener("click", () => showToast("Open a video to like, comment and share."));
-      info.append(avatar, details, more);
-      const footer = document.createElement("div");
-      footer.className = "card-footer";
-      const like = document.createElement("button");
-      like.className = "mini-action";
-      like.textContent = `${state.liked.includes(video.id) ? "♥" : "♡"} ${video.likes || 0}`;
-      like.addEventListener("click", () => toggleLike(video.id));
-      const comments = document.createElement("button");
-      comments.className = "mini-action";
-      comments.textContent = `▤ ${video.comments?.length || 0}`;
-      comments.addEventListener("click", () => openPlayer(video.id));
-      footer.append(like, comments);
-      card.append(thumb, info, footer);
-      card.addEventListener("dblclick", () => openPlayer(video.id));
-      target.appendChild(card);
-    });
-  }
-
-  function renderHome() {
-    const active = document.querySelector(".chip.active");
-    const category = active?.dataset.category || "All";
-    const query = $("searchInput").value.trim().toLowerCase();
-    const list = state.videos.filter(v => {
-      const categoryMatch = category === "All" || v.category === category;
-      const queryMatch = !query || `${v.title} ${v.creator} ${v.description} ${v.category}`.toLowerCase().includes(query);
-      return categoryMatch && queryMatch;
-    });
-    renderVideos($("videoGrid"), list);
-    $("emptyState").classList.toggle("hidden", list.length !== 0);
-  }
-
-  function findVideo(id) { return state.videos.find(v => v.id === id); }
-
-  function toggleLike(id) {
-    const video = findVideo(id);
-    if (!video) return;
-    const index = state.liked.indexOf(id);
-    if (index >= 0) {
-      state.liked.splice(index, 1);
-      video.likes = Math.max(0, (video.likes || 0) - 1);
-    } else {
-      state.liked.push(id);
-      video.likes = (video.likes || 0) + 1;
-    }
-    saveState();
-    renderHome();
-    if (state.currentVideoId === id) updatePlayer(video);
-  }
-
-  function updatePlayer(video) {
-    $("playerTitle").textContent = video.title;
-    $("playerCreator").textContent = video.creator;
-    $("playerDescription").textContent = video.description || "";
-    $("playerLikeCount").textContent = video.likes || 0;
-    const liked = state.liked.includes(video.id);
-    $("playerLike").classList.toggle("selected", liked);
-    $("playerLike").querySelector("span").textContent = liked ? "Liked" : "Like";
-    const subscribed = state.subscriptions.includes(video.creator);
-    $("playerSubscribe").textContent = subscribed ? "✓ Subscribed" : "＋ Subscribe";
-    $("playerSubscribe").classList.toggle("selected", subscribed);
-    const list = $("commentList");
-    list.innerHTML = "";
-    (video.comments || []).slice().reverse().forEach(comment => {
-      const item = document.createElement("div");
-      item.className = "comment";
-      const who = document.createElement("b");
-      who.textContent = comment.name || "Viewer";
-      const body = document.createElement("p");
-      body.textContent = comment.text;
-      item.append(who, body);
-      list.appendChild(item);
-    });
-  }
-
-  function openPlayer(id) {
-    const video = findVideo(id);
-    if (!video) return;
-    state.currentVideoId = id;
-    if (!state.history.includes(id)) state.history.unshift(id);
-    $("playerVideo").pause();
-    $("playerVideo").removeAttribute("src");
-    $("playerVideo").load();
-    if (video.url) {
-      $("playerVideo").src = video.url;
-      $("playerVideo").classList.remove("hidden");
-    } else {
-      $("playerVideo").removeAttribute("src");
-      $("playerVideo").classList.add("hidden");
-    }
-    updatePlayer(video);
-    openDialog("playerDialog");
-    if (!video.sample) video.views = (video.views || 0) + 1;
-  }
-
-  function subscribeCurrent() {
-    const video = findVideo(state.currentVideoId);
-    if (!video) return;
-    const i = state.subscriptions.indexOf(video.creator);
-    if (i >= 0) state.subscriptions.splice(i, 1);
-    else state.subscriptions.push(video.creator);
-    saveState();
-    updatePlayer(video);
-    updateProfile();
-  }
-
-  function updateProfile() {
-    $("profileName").textContent = state.profile.name;
-    $("profileHandle").textContent = `${state.profile.handle} · ${state.subscriptions.length} subscriptions`;
-    $("profileBio").textContent = state.profile.bio;
-    $("profileAvatar").textContent = initials(state.profile.name);
-    $("subscriberCount").textContent = state.subscriptions.length;
-    renderVideos($("profileGrid"), state.videos.filter(v => v.creator === state.profile.name));
-  }
-
-  function showPage(page) {
-    state.currentPage = page;
-    $("homePage").classList.toggle("hidden", page !== "home");
-    $("profilePage").classList.toggle("hidden", page !== "profile");
-    $("genericPage").classList.toggle("hidden", page === "home" || page === "profile");
-    document.querySelectorAll(".nav-link").forEach(b => b.classList.toggle("active", b.dataset.page === page));
-    if (page === "profile") updateProfile();
-    if (page !== "home" && page !== "profile") {
-      const titles = {shorts:"Short videos",subscriptions:"Subscriptions",history:"Watch history",liked:"Liked videos",studio:"Creator Studio",earnings:"Earnings"};
-      $("genericTitle").textContent = titles[page] || "Tubnexa";
-      let list = [];
-      let desc = "Your content will appear here.";
-      if (page === "liked") { list = state.videos.filter(v => state.liked.includes(v.id)); desc = "Videos you have liked in this browser."; }
-      if (page === "subscriptions") { list = state.videos.filter(v => state.subscriptions.includes(v.creator)); desc = "Videos from creators you subscribed to."; }
-      if (page === "history") { list = state.history.map(findVideo).filter(Boolean); desc = "Videos opened during this session."; }
-      if (page === "shorts") { list = state.videos.filter(v => v.short); desc = "Short videos will appear here when available."; }
-      if (page === "studio") { list = state.videos.filter(v => v.creator === state.profile.name); desc = "Your creator workspace demo. Upload videos and manage your channel."; }
-      if (page === "earnings") { desc = "Monetization is not active in this demo. Real creator earnings require a backend, verified ad system and payment integration."; }
-      $("genericDescription").textContent = desc;
-      renderVideos($("genericGrid"), list);
-      $("genericEmpty").textContent = page === "earnings" ? "No earnings yet — monetization is not connected." : "Nothing to show here yet.";
-      $("genericEmpty").classList.toggle("hidden", list.length > 0 || page === "earnings");
-    }
-    $("sidebar").classList.remove("open");
-  }
+  const open = id => $(id)?.showModal();
+  const close = id => $(id)?.close();
+  const setMessage = (id, msg) => { if ($(id)) $(id).textContent = msg; };
+  const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[ch]));
+  const formatCount = n => Number(n || 0).toLocaleString();
 
   function setAuthMode(mode) {
-    state.authMode = mode;
+    authMode = mode;
     document.querySelectorAll(".auth-tab").forEach(b => b.classList.toggle("active", b.dataset.auth === mode));
     $("authHeading").textContent = mode === "login" ? "Welcome back" : "Create your account";
-    $("authSubmit").textContent = mode === "login" ? "Login (demo)" : "Create account (demo)";
-    $("nameLabel").classList.toggle("hidden", mode === "login");
-    $("authName").required = mode === "signup";
-    $("authMessage").textContent = "";
+    $("authSubmit").textContent = mode === "login" ? "Login" : "Create account";
+    $("nameLabel").classList.toggle("hidden", mode !== "signup");
+    setMessage("authMessage", "");
   }
 
-  function bindEvents() {
-    $("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
-    $("openUpload").addEventListener("click", () => openDialog("uploadDialog"));
-    $("heroUpload").addEventListener("click", () => openDialog("uploadDialog"));
-    $("mobileUpload").addEventListener("click", () => openDialog("uploadDialog"));
-    $("openAuth").addEventListener("click", () => { setAuthMode("login"); openDialog("authDialog"); });
-    $("openProfile").addEventListener("click", () => showPage("profile"));
-    $("editProfile").addEventListener("click", () => {
-      $("editName").value = state.profile.name;
-      $("editBio").value = state.profile.bio;
-      openDialog("editDialog");
-    });
-    document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeDialog(b.dataset.close)));
-    document.querySelectorAll(".nav-link,.mobile-nav [data-page]").forEach(b => b.addEventListener("click", () => showPage(b.dataset.page)));
-    document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
-      document.querySelectorAll(".chip").forEach(x => x.classList.remove("active"));
-      b.classList.add("active");
-      renderHome();
-    }));
-    $("searchForm").addEventListener("submit", e => { e.preventDefault(); showPage("home"); renderHome(); });
-    $("searchInput").addEventListener("input", renderHome);
-    $("clearSearch").addEventListener("click", () => {
-      $("searchInput").value = "";
-      document.querySelectorAll(".chip").forEach(x => x.classList.toggle("active", x.dataset.category === "All"));
-      renderHome();
-    });
+  function updateAccountUI() {
+    const name = currentUser?.profile_name || currentUser?.user_metadata?.full_name ||
+      currentUser?.email?.split("@")[0] || "Tubnexa Creator";
+    $("openAuth").textContent = currentUser ? "Logout" : "Login";
+    $("profileName").textContent = name;
+    $("profileEmail").textContent = currentUser?.email || "Not signed in";
+    $("profileAvatar").textContent = name[0].toUpperCase();
+    $("openProfile").textContent = name[0].toUpperCase();
+  }
 
-    $("uploadForm").addEventListener("submit", e => {
-      e.preventDefault();
-      const file = $("uploadFile").files[0];
-      const title = $("uploadTitle").value.trim();
-      if (!file || !title) return;
-      if (!file.type.startsWith("video/")) { $("uploadMessage").textContent = "Please choose a video file."; return; }
-      const video = {
-        id:"local-" + Date.now(), title, description:$("uploadDescription").value.trim(),
-        category:$("uploadCategory").value, creator:state.profile.name,
-        url:URL.createObjectURL(file), fileName:file.name, duration:"Video",
-        views:0, likes:0, comments:[], sample:false, icon:"▶"
-      };
-      state.videos.unshift(video);
-      renderHome();
-      updateProfile();
-      $("uploadForm").reset();
-      $("uploadMessage").textContent = "";
-      closeDialog("uploadDialog");
-      showPage("home");
-      showToast("Video added to this preview. It is not online yet.");
-    });
+  async function loadProfile() {
+    if (!currentUser) return;
+    const { data, error } = await supabaseClient.from("profiles")
+      .select("full_name,bio,username").eq("id", currentUser.id).maybeSingle();
+    if (error) { console.warn("Profile:", error.message); return; }
+    if (data) {
+      currentUser.profile_name = data.full_name || data.username || currentUser.profile_name;
+      $("profileName").textContent = currentUser.profile_name || "Tubnexa Creator";
+      $("profileBio").textContent = data.bio || "Create. Share. Earn.";
+      updateAccountUI();
+    }
+  }
 
-    $("playerLike").addEventListener("click", () => toggleLike(state.currentVideoId));
-    $("playerSubscribe").addEventListener("click", subscribeCurrent);
-    $("playerShare").addEventListener("click", async () => {
-      const v = findVideo(state.currentVideoId);
-      if (!v) return;
-      const data = {title:v.title, text:`Watch ${v.title} on Tubnexa`};
-      try {
-        if (navigator.share) await navigator.share(data);
-        else if (navigator.clipboard) { await navigator.clipboard.writeText(data.text); showToast("Share text copied."); }
-        else showToast("Sharing is not supported in this preview.");
-      } catch (e) { if (e.name !== "AbortError") showToast("Could not share this video."); }
-    });
-    $("commentForm").addEventListener("submit", e => {
-      e.preventDefault();
-      const video = findVideo(state.currentVideoId);
-      const text = $("commentInput").value.trim();
-      if (!video || !text) return;
-      video.comments = video.comments || [];
-      video.comments.push({name:state.profile.name,text});
-      $("commentInput").value = "";
-      updatePlayer(video);
-      renderHome();
-    });
-
-    document.querySelectorAll(".auth-tab").forEach(b => b.addEventListener("click", () => setAuthMode(b.dataset.auth)));
-    $("authForm").addEventListener("submit", e => {
-      e.preventDefault();
-      const email = $("authEmail").value.trim();
-      const password = $("authPassword").value;
-      if (!email || password.length < 6) return;
-      if (state.authMode === "signup") {
+  async function handleAuth(e) {
+    e.preventDefault();
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+    $("authSubmit").disabled = true;
+    setMessage("authMessage", "Please wait...");
+    try {
+      if (authMode === "signup") {
         const name = $("authName").value.trim();
-        if (!name) return;
-        state.profile.name = name;
-        state.profile.handle = "@" + name.toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,20);
-        updateProfile();
-        saveState();
-        $("authMessage").textContent = "Demo profile created on this device.";
+        if (!name) throw new Error("Please enter your name.");
+        const { data, error } = await supabaseClient.auth.signUp({
+          email, password, options: { data: { full_name: name } }
+        });
+        if (error) throw error;
+        if (data.session) {
+          currentUser = data.user;
+          await loadProfile();
+          updateAccountUI();
+          close("authDialog");
+          showToast("Account created successfully.");
+        } else {
+          setMessage("authMessage", "Account created. Check your email, confirm it, then log in.");
+        }
       } else {
-        $("authMessage").textContent = "Demo login accepted in this preview only. No real account was authenticated.";
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        currentUser = data.user;
+        await loadProfile();
+        updateAccountUI();
+        close("authDialog");
+        await loadUserReactions();
+        showToast("Logged in successfully.");
       }
-      showToast("Demo account action complete.");
-      setTimeout(() => closeDialog("authDialog"), 900);
-    });
+    } catch (err) {
+      setMessage("authMessage", err.message || "Authentication failed.");
+    } finally {
+      $("authSubmit").disabled = false;
+    }
+  }
 
-    $("editForm").addEventListener("submit", e => {
-      e.preventDefault();
-      state.profile.name = $("editName").value.trim() || "Tubnexa Creator";
-      state.profile.bio = $("editBio").value.trim();
-      state.profile.handle = "@" + state.profile.name.toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,20);
-      saveState();
-      updateProfile();
-      closeDialog("editDialog");
-      showToast("Profile updated on this device.");
-    });
+  async function logout() {
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) return showToast(error.message);
+    currentUser = null;
+    likedVideoIds.clear(); dislikedVideoIds.clear(); subscribedChannelIds.clear();
+    updateAccountUI();
+    showToast("Logged out.");
+  }
 
-    ["uploadDialog","authDialog","playerDialog","editDialog"].forEach(id => {
-      $(id).addEventListener("click", e => { if (e.target === $(id)) closeDialog(id); });
-    });
-    document.addEventListener("keydown", e => {
-      if (e.key === "Escape") $("sidebar").classList.remove("open");
+  async function loadOnlineVideos() {
+    const { data, error } = await supabaseClient.from("videos")
+      .select("id,title,description,video_url,thumbnail_url,category,views,user_id,created_at")
+      .order("created_at", { ascending: false });
+    if (error) { showToast("Video loading failed: " + error.message); return; }
+
+    const creatorIds = [...new Set((data || []).map(v => v.user_id).filter(Boolean))];
+    const profileNames = {};
+    if (creatorIds.length) {
+      const { data: profiles, error: profileError } = await supabaseClient
+        .from("profiles").select("id,full_name,username").in("id", creatorIds);
+      if (!profileError) (profiles || []).forEach(p => {
+        profileNames[p.id] = p.full_name || p.username || "Tubnexa Creator";
+      });
+    }
+    videos = (data || []).map(v => ({
+      id: v.id, title: v.title, description: v.description || "",
+      category: v.category || "Education", creator: profileNames[v.user_id] || "Tubnexa Creator",
+      url: v.video_url, thumbnailUrl: v.thumbnail_url || "", views: Number(v.views || 0), userId: v.user_id
+    }));
+    renderVideos();
+    renderProfileVideos();
+    renderStudio();
+  }
+
+  function createVideoCard(v) {
+    const card = document.createElement("article");
+    card.className = "video-card";
+    card.innerHTML = `<div class="thumb">${v.thumbnailUrl ? `<img src="${escapeHTML(v.thumbnailUrl)}" alt="${escapeHTML(v.title)} thumbnail" loading="lazy">` : "▶"}</div>
+      <div class="video-info"><b>${escapeHTML(v.title)}</b><p>${escapeHTML(v.creator)} · ${escapeHTML(v.category)}</p>
+      <p>${formatCount(v.views)} views</p></div>`;
+    card.addEventListener("click", () => openPlayer(v.id));
+    return card;
+  }
+
+  function renderInto(id, list) {
+    const el = $(id);
+    if (!el) return;
+    el.innerHTML = "";
+    list.forEach(v => el.append(createVideoCard(v)));
+  }
+
+  function renderVideos() {
+    const search = $("searchInput").value.trim().toLowerCase();
+    const filtered = videos.filter(v =>
+      (currentCategory === "All" || v.category === currentCategory) &&
+      (`${v.title} ${v.creator} ${v.description}`).toLowerCase().includes(search)
+    );
+    renderInto("videoGrid", filtered);
+    $("emptyState").classList.toggle("hidden", filtered.length > 0);
+  }
+
+  function renderProfileVideos() {
+    if (!currentUser) { renderInto("profileGrid", []); return; }
+    renderInto("profileGrid", videos.filter(v => v.userId === currentUser.id));
+  }
+
+  function renderStudio() {
+    if (!currentUser) {
+      renderInto("studioGrid", []);
+      $("statVideos").textContent = "0";
+      $("statViews").textContent = "0";
+      $("statSubs").textContent = "0";
+      return;
+    }
+    const mine = videos.filter(v => v.userId === currentUser.id);
+    renderInto("studioGrid", mine);
+    $("statVideos").textContent = formatCount(mine.length);
+    $("statViews").textContent = formatCount(mine.reduce((sum, v) => sum + v.views, 0));
+    supabaseClient.from("subscriptions").select("id", { count: "exact", head: true })
+      .eq("channel_id", currentUser.id).then(({ count, error }) => {
+        if (!error) $("statSubs").textContent = formatCount(count);
+      });
+  }
+
+  async function openPlayer(videoId) {
+    const v = videos.find(item => item.id === videoId);
+    if (!v) return;
+    activeVideo = v;
+    $("playerVideo").src = v.url;
+    $("playerTitle").textContent = v.title;
+    $("playerCreator").textContent = v.creator;
+    $("playerViews").textContent = `${formatCount(v.views)} views`;
+    $("playerDescription").textContent = v.description;
+    $("playerLikeCount").textContent = "…";
+    $("playerSubscribe").classList.toggle("hidden", !currentUser || currentUser.id === v.userId);
+    $("playerSubscribe").textContent = subscribedChannelIds.has(v.userId) ? "Subscribed" : "Subscribe";
+    $("playerLike").textContent = likedVideoIds.has(v.id) ? "♥ Liked" : "♡ Like";
+    $("playerDislike").textContent = dislikedVideoIds.has(v.id) ? "👎 Disliked" : "👎 Dislike";
+    open("playerDialog");
+    await Promise.all([loadVideoReactions(v.id), loadComments(v.id)]);
+    // The database function is added by the supplied SQL migration.
+    const { data, error } = await supabaseClient.rpc("increment_video_view", { video_id: v.id });
+    if (!error) {
+      v.views = Number(data ?? (v.views + 1));
+      $("playerViews").textContent = `${formatCount(v.views)} views`;
+      renderVideos();
+      renderStudio();
+    } else {
+      console.warn("View count RPC:", error.message);
+    }
+  }
+
+  async function loadVideoReactions(videoId) {
+    const { count, error } = await supabaseClient.from("likes")
+      .select("id", { count: "exact", head: true }).eq("video_id", videoId).eq("reaction", "like");
+    $("playerLikeCount").textContent = error ? "0" : formatCount(count);
+  }
+
+  async function loadUserReactions() {
+    if (!currentUser) return;
+    const [likes, subs] = await Promise.all([
+      supabaseClient.from("likes").select("video_id,reaction").eq("user_id", currentUser.id),
+      supabaseClient.from("subscriptions").select("channel_id").eq("subscriber_id", currentUser.id)
+    ]);
+    likedVideoIds.clear(); dislikedVideoIds.clear(); subscribedChannelIds.clear();
+    (likes.data || []).forEach(x => (x.reaction === "dislike" ? dislikedVideoIds : likedVideoIds).add(x.video_id));
+    (subs.data || []).forEach(x => subscribedChannelIds.add(x.channel_id));
+  }
+
+  async function setReaction(reaction) {
+    if (!currentUser) { showToast("Please log in first."); return; }
+    if (!activeVideo) return;
+    const existing = likedVideoIds.has(activeVideo.id) || dislikedVideoIds.has(activeVideo.id);
+    const wasSame = reaction === "like" ? likedVideoIds.has(activeVideo.id) : dislikedVideoIds.has(activeVideo.id);
+    try {
+      if (existing) {
+        const { error } = await supabaseClient.from("likes").delete()
+          .eq("user_id", currentUser.id).eq("video_id", activeVideo.id);
+        if (error) throw error;
+      }
+      if (!wasSame) {
+        const { error } = await supabaseClient.from("likes").insert({
+          user_id: currentUser.id, video_id: activeVideo.id, reaction
+        });
+        if (error) throw error;
+      }
+      likedVideoIds.delete(activeVideo.id); dislikedVideoIds.delete(activeVideo.id);
+      if (!wasSame) (reaction === "like" ? likedVideoIds : dislikedVideoIds).add(activeVideo.id);
+      $("playerLike").textContent = likedVideoIds.has(activeVideo.id) ? "♥ Liked" : "♡ Like";
+      $("playerDislike").textContent = dislikedVideoIds.has(activeVideo.id) ? "👎 Disliked" : "👎 Dislike";
+      await loadVideoReactions(activeVideo.id);
+    } catch (err) { showToast("Reaction failed: " + err.message); }
+  }
+
+  async function toggleSubscribe() {
+    if (!currentUser) { showToast("Please log in first."); return; }
+    if (!activeVideo || activeVideo.userId === currentUser.id) return;
+    const channelId = activeVideo.userId;
+    try {
+      if (subscribedChannelIds.has(channelId)) {
+        const { error } = await supabaseClient.from("subscriptions").delete()
+          .eq("subscriber_id", currentUser.id).eq("channel_id", channelId);
+        if (error) throw error;
+        subscribedChannelIds.delete(channelId);
+      } else {
+        const { error } = await supabaseClient.from("subscriptions").insert({
+          subscriber_id: currentUser.id, channel_id: channelId
+        });
+        if (error) throw error;
+        subscribedChannelIds.add(channelId);
+      }
+      $("playerSubscribe").textContent = subscribedChannelIds.has(channelId) ? "Subscribed" : "Subscribe";
+      showToast(subscribedChannelIds.has(channelId) ? "Subscribed." : "Unsubscribed.");
+      renderStudio();
+    } catch (err) { showToast("Subscribe failed: " + err.message); }
+  }
+
+  async function loadComments(videoId) {
+    const list = $("commentList");
+    list.innerHTML = "<p class='notice'>Loading comments...</p>";
+    const { data, error } = await supabaseClient.from("comments")
+      .select("id,user_id,comment_text,created_at,parent_id").eq("video_id", videoId)
+      .order("created_at", { ascending: false }).limit(100);
+    if (error) { list.textContent = "Could not load comments: " + error.message; return; }
+    const ids = [...new Set((data || []).map(c => c.user_id))];
+    let names = {};
+    if (ids.length) {
+      const { data: profiles } = await supabaseClient.from("profiles").select("id,full_name,username").in("id", ids);
+      (profiles || []).forEach(p => names[p.id] = p.full_name || p.username || "Tubnexa user");
+    }
+    list.innerHTML = "";
+    if (!data?.length) { list.innerHTML = "<p class='notice'>No comments yet. Be the first to comment.</p>"; return; }
+    data.filter(c => !c.parent_id).forEach(c => {
+      const item = document.createElement("div");
+      item.className = "comment-item";
+      const strong = document.createElement("strong");
+      strong.textContent = names[c.user_id] || "Tubnexa user";
+      const p = document.createElement("p");
+      p.textContent = c.comment_text;
+      item.append(strong, p);
+      list.append(item);
     });
   }
 
-  loadState();
-  bindEvents();
-  renderHome();
-  updateProfile();
-  console.log("Tubnexa frontend demo ready.");
+  $("commentForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!currentUser) { showToast("Please log in to comment."); return; }
+    if (!activeVideo) return;
+    const input = $("commentInput");
+    const comment_text = input.value.trim();
+    if (!comment_text) return;
+    const { error } = await supabaseClient.from("comments").insert({
+      user_id: currentUser.id, video_id: activeVideo.id, comment_text
+    });
+    if (error) { showToast("Comment failed: " + error.message); return; }
+    input.value = "";
+    await loadComments(activeVideo.id);
+  });
+
+  // Capture a frame from the selected local video for an automatic thumbnail.
+  async function makeVideoThumbnail(videoFile) {
+    const objectUrl = URL.createObjectURL(videoFile);
+    try {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.preload = "metadata";
+      video.src = objectUrl;
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(new Error("ভিডিও থেকে Thumbnail তৈরি করা যায়নি।"));
+      });
+      const targetTime = Number.isFinite(video.duration) && video.duration > 1
+        ? Math.min(1, video.duration / 2) : 0;
+      if (targetTime > 0) {
+        await new Promise((resolve, reject) => {
+          video.onseeked = resolve;
+          video.onerror = () => reject(new Error("ভিডিওর Thumbnail frame পড়া যায়নি।"));
+          video.currentTime = targetTime;
+        });
+      }
+      const canvas = document.createElement("canvas");
+      const width = video.videoWidth || 640;
+      const height = video.videoHeight || 360;
+      const scale = Math.min(1, 1280 / width);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const context = canvas.getContext("2d");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
+      if (!blob) throw new Error("Thumbnail image তৈরি করা যায়নি।");
+      return new File([blob], `thumbnail-${Date.now()}.jpg`, { type: "image/jpeg" });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  $("uploadForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!currentUser) { showToast("Please login first."); return; }
+    const file = $("uploadFile").files[0];
+    const chosenThumbnail = $("uploadThumbnail").files[0];
+    const title = $("uploadTitle").value.trim();
+    if (!file || !title) { showToast("Select a video and enter a title."); return; }
+    const validType = ["video/mp4", "video/webm"].includes(file.type) || /\.(mp4|webm)$/i.test(file.name);
+    if (!validType) { showToast("Only MP4 and WebM videos are allowed."); return; }
+    if (file.size > 50 * 1024 * 1024) { showToast("Video must be under 50 MB."); return; }
+    if (chosenThumbnail && !["image/jpeg", "image/png", "image/webp"].includes(chosenThumbnail.type)) {
+      showToast("Thumbnail must be JPG, PNG or WebP."); return;
+    }
+    if (chosenThumbnail && chosenThumbnail.size > 5 * 1024 * 1024) {
+      showToast("Thumbnail must be under 5 MB."); return;
+    }
+
+    const button = $("uploadSubmit");
+    button.disabled = true;
+    let videoPath = null, thumbnailPath = null;
+    try {
+      setMessage("uploadMessage", "ভিডিও আপলোড হচ্ছে...");
+      const stamp = Date.now();
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      videoPath = `${currentUser.id}/${stamp}-${safeName}`;
+      const { error: videoError } = await supabaseClient.storage.from("tubnexa-videos")
+        .upload(videoPath, file, { cacheControl: "3600", upsert: false, contentType: file.type || "video/mp4" });
+      if (videoError) throw videoError;
+
+      setMessage("uploadMessage", chosenThumbnail ? "আপনার Thumbnail আপলোড হচ্ছে..." : "ভিডিও থেকে স্বয়ংক্রিয় Thumbnail তৈরি হচ্ছে...");
+      const thumbnailFile = chosenThumbnail || await makeVideoThumbnail(file);
+      const extension = chosenThumbnail
+        ? (chosenThumbnail.type === "image/png" ? "png" : chosenThumbnail.type === "image/webp" ? "webp" : "jpg")
+        : "jpg";
+      thumbnailPath = `${currentUser.id}/thumbnails/${stamp}-thumbnail.${extension}`;
+      const { error: thumbError } = await supabaseClient.storage.from("tubnexa-videos")
+        .upload(thumbnailPath, thumbnailFile, { cacheControl: "31536000", upsert: false, contentType: thumbnailFile.type });
+      if (thumbError) throw thumbError;
+      const { data: videoPublic } = supabaseClient.storage.from("tubnexa-videos").getPublicUrl(videoPath);
+      const { data: thumbPublic } = supabaseClient.storage.from("tubnexa-videos").getPublicUrl(thumbnailPath);
+
+      setMessage("uploadMessage", "ভিডিও ও Thumbnail সংরক্ষণ হচ্ছে...");
+      const { error: dbError } = await supabaseClient.from("videos").insert({
+        user_id: currentUser.id, title,
+        description: $("uploadDescription").value.trim(),
+        video_url: videoPublic.publicUrl,
+        thumbnail_url: thumbPublic.publicUrl,
+        category: $("uploadCategory").value, views: 0
+      });
+      if (dbError) throw dbError;
+      await loadOnlineVideos();
+      close("uploadDialog");
+      e.target.reset();
+      setMessage("uploadMessage", "");
+      showToast(chosenThumbnail ? "Video and your Thumbnail uploaded!" : "Video uploaded with automatic Thumbnail!");
+    } catch (err) {
+      if (videoPath) await supabaseClient.storage.from("tubnexa-videos").remove([videoPath]);
+      if (thumbnailPath) await supabaseClient.storage.from("tubnexa-videos").remove([thumbnailPath]);
+      setMessage("uploadMessage", "Upload failed: " + (err.message || err));
+    } finally { button.disabled = false; }
+  });
+
+  $("forgotPassword").addEventListener("click", async () => {
+    const email = $("authEmail").value.trim();
+    if (!email) { showToast("আগে আপনার ইমেইল লিখুন"); return; }
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    showToast(error ? error.message : "পাসওয়ার্ড পরিবর্তনের লিংক ইমেইলে পাঠানো হয়েছে");
+  });
+
+  function goPage(page) {
+    const pages = { home: "homePage", profile: "profilePage", studio: "studioPage", earnings: "earningsPage" };
+    Object.entries(pages).forEach(([key, id]) => $(id).classList.toggle("hidden", key !== page));
+    document.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+    $("sidebar").classList.remove("show");
+    if (page === "studio") renderStudio();
+    if (page === "profile") renderProfileVideos();
+    if (!pages[page]) showToast(page === "liked" ? "Liked videos are being prepared." :
+      page === "subscriptions" ? "Subscription feed is being prepared." : "Short videos are coming soon.");
+  }
+
+  document.querySelectorAll("[data-auth]").forEach(b => b.addEventListener("click", () => setAuthMode(b.dataset.auth)));
+  document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => close(b.dataset.close)));
+  document.querySelectorAll("[data-page]").forEach(b => b.addEventListener("click", () => goPage(b.dataset.page)));
+  $("openAuth").addEventListener("click", () => currentUser ? logout() : (setAuthMode("login"), open("authDialog")));
+  $("openUpload").addEventListener("click", () => {
+    if (!currentUser) { setAuthMode("login"); open("authDialog"); showToast("Please log in before uploading."); }
+    else open("uploadDialog");
+  });
+  $("heroUpload").addEventListener("click", () => $("openUpload").click());
+  $("mobileUpload").addEventListener("click", () => $("openUpload").click());
+  $("studioUpload").addEventListener("click", () => $("openUpload").click());
+  $("brandHome").addEventListener("click", e => { e.preventDefault(); goPage("home"); });
+  $("openProfile").addEventListener("click", () => goPage("profile"));
+  $("editProfile").addEventListener("click", () => {
+    if (!currentUser) { showToast("Please log in first."); return; }
+    $("editName").value = $("profileName").textContent;
+    $("editBio").value = $("profileBio").textContent;
+    open("editDialog");
+  });
+  $("editForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const full_name = $("editName").value.trim(), bio = $("editBio").value.trim();
+    const { error } = await supabaseClient.from("profiles").update({ full_name, bio }).eq("id", currentUser.id);
+    if (error) { setMessage("editMessage", error.message); return; }
+    currentUser.profile_name = full_name;
+    $("profileName").textContent = full_name; $("profileBio").textContent = bio;
+    updateAccountUI(); close("editDialog"); showToast("Profile updated.");
+  });
+  $("profileSubscribe").addEventListener("click", () => showToast("Open a creator video to subscribe to that channel."));
+  $("authForm").addEventListener("submit", handleAuth);
+  $("searchForm").addEventListener("submit", e => { e.preventDefault(); renderVideos(); });
+  $("searchInput").addEventListener("input", renderVideos);
+  $("clearSearch").addEventListener("click", () => {
+    $("searchInput").value = ""; currentCategory = "All";
+    document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.category === "All"));
+    renderVideos();
+  });
+  document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => {
+    currentCategory = c.dataset.category;
+    document.querySelectorAll(".chip").forEach(x => x.classList.toggle("active", x === c));
+    renderVideos();
+  }));
+  $("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("show"));
+  $("playerLike").addEventListener("click", () => setReaction("like"));
+  $("playerDislike").addEventListener("click", () => setReaction("dislike"));
+  $("playerSubscribe").addEventListener("click", toggleSubscribe);
+  $("playerShare").addEventListener("click", async () => {
+    if (!activeVideo) return;
+    const shareData = { title: activeVideo.title, text: activeVideo.description, url: window.location.href };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else { await navigator.clipboard.writeText(window.location.href); showToast("Link copied."); }
+    } catch (err) { if (err.name !== "AbortError") showToast("Could not share this video."); }
+  });
+  $("playerDialog").addEventListener("close", () => {
+    $("playerVideo").pause(); $("playerVideo").removeAttribute("src"); $("playerVideo").load();
+    activeVideo = null;
+  });
+
+  async function init() {
+    if (!window.supabase) { showToast("Supabase library did not load. Check your internet connection."); return; }
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) { showToast(error.message); return; }
+    currentUser = data.session?.user || null;
+    updateAccountUI();
+    if (currentUser) { await loadProfile(); await loadUserReactions(); }
+    await loadOnlineVideos();
+
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      currentUser = session?.user || null;
+      updateAccountUI();
+      setTimeout(async () => {
+        if (currentUser) { await loadProfile(); await loadUserReactions(); }
+        else { likedVideoIds.clear(); dislikedVideoIds.clear(); subscribedChannelIds.clear(); }
+      }, 0);
+      if (event === "SIGNED_OUT") showToast("Logged out.");
+      if (event === "PASSWORD_RECOVERY") {
+        setTimeout(async () => {
+          const newPassword = prompt("Enter your new password (minimum 6 characters):");
+          if (!newPassword || newPassword.length < 6) { alert("Password must be at least 6 characters."); return; }
+          const { error: updateError } = await supabaseClient.auth.updateUser({ password: newPassword });
+          alert(updateError ? "Error: " + updateError.message : "Password changed successfully!");
+        }, 0);
+      }
+    });
+  }
+  // PWA installation support (works after the site is hosted on HTTPS).
+  let deferredInstallPrompt = null;
+  const installButton = $("installApp");
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installButton) installButton.classList.remove("hidden");
+  });
+  if (installButton) installButton.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) {
+      showToast("Chrome menu থেকে Add to Home screen নির্বাচন করুন।");
+      return;
+    }
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installButton.classList.add("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    if (installButton) installButton.classList.add("hidden");
+    showToast("Tubnexa installed successfully.");
+  });
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Service worker:", err)));
+  }
+
+  init();
 })();
