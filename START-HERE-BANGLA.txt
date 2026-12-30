@@ -1,0 +1,21 @@
+TUBNEXA WEBSITE + ANDROID APP — প্রথম ধাপ
+
+এই প্যাকেজে আপনার বর্তমান Tubnexa ওয়েব অ্যাপের সঙ্গে PWA install support যোগ করা হয়েছে।
+
+Spck Editor-এ একই প্রজেক্টের পুরোনো ফাইলগুলোর ব্যাকআপ নিন। এরপর ZIP Extract করে এই ফাইলগুলো একই ফোল্ডারে রাখুন:
+- index.html
+- style.css
+- script.js
+- manifest.webmanifest
+- sw.js
+- icons/ ফোল্ডার (এর দুইটি PNG-সহ)
+
+গুরুত্বপূর্ণ: শুধু index.html, style.css ও script.js নয়—manifest.webmanifest, sw.js এবং icons ফোল্ডারও রাখতে হবে।
+
+Android ইনস্টল: সাইটটি HTTPS-এ প্রকাশিত হওয়ার পর Android Chrome-এ সাইট খুলুন। Chrome-এর তিন ডট মেনু > Install app অথবা Add to Home screen চাপুন।
+
+Play Store APK/AAB: PWA install আর Play Store-এর APK/AAB এক জিনিস নয়। Play Store-এ প্রকাশের জন্য HTTPS লাইভ ওয়েবসাইট, Android package/TWA build, signing key, Play Console account ও পরীক্ষা প্রয়োজন। এই ZIP APK নয়; এটি ওয়েবসাইটকে installable PWA করার প্রথম ধাপ।
+
+Supabase: বর্তমান URL ও publishable key আগের মতোই রাখা হয়েছে। কোনো secret/service-role key যোগ করা হয়নি। Auth redirect URL-এ পরে লাইভ ওয়েবসাইটের URL যোগ করতে হবে।
+
+Offline mode: এই Service Worker শুধু app shell cache করে। Supabase login, upload ও video playback-এর জন্য ইন্টারনেট প্রয়োজন।
